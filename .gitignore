@@ -1,0 +1,4 @@
+/sliver-tui
+/dist/
+*.cfg
+*.log
