@@ -124,6 +124,7 @@ func (m *Model) rebuildTable() {
 		}
 	}
 
+	m.table.SetRows([]table.Row{})
 	m.table.SetColumns(cols)
 	m.table.SetRows(rows)
 	if m.table.Cursor() >= len(rows) {
