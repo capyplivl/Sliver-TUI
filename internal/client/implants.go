@@ -2,6 +2,9 @@ package client
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -62,24 +65,39 @@ func (c *Client) Builds() ([]Build, error) {
 }
 
 type GenerateSpec struct {
-	Name     string
-	OS       string
-	Arch     string
-	Format   clientpb.OutputFormat
-	IsBeacon bool
-	Interval int64
-	Jitter   int64
-
-	C2URL string
+	Name      string
+	OS        string
+	Arch      string
+	Format    clientpb.OutputFormat
+	IsBeacon  bool
+	Interval  int64
+	Jitter    int64
+	C2URL     string
+	Obfuscate bool
+	Evasion   bool
+	Debug     bool
+	Reconnect int64
+	SaveDir   string
 }
 
-func (c *Client) Generate(spec GenerateSpec) (string, error) {
+type GenResult struct {
+	Name string
+	File *commonpb.File
+}
+
+func (c *Client) Generate(spec GenerateSpec) (GenResult, error) {
 	cfg := &clientpb.ImplantConfig{
-		GOOS:     spec.OS,
-		GOARCH:   spec.Arch,
-		Format:   spec.Format,
-		IsBeacon: spec.IsBeacon,
-		C2:       []*clientpb.ImplantC2{{Priority: 0, URL: spec.C2URL}},
+		GOOS:             spec.OS,
+		GOARCH:           spec.Arch,
+		Format:           spec.Format,
+		IsBeacon:         spec.IsBeacon,
+		ObfuscateSymbols: spec.Obfuscate,
+		Evasion:          spec.Evasion,
+		Debug:            spec.Debug,
+		C2:               []*clientpb.ImplantC2{{Priority: 0, URL: spec.C2URL}},
+	}
+	if spec.Reconnect > 0 {
+		cfg.ReconnectInterval = spec.Reconnect * 1_000_000_000
 	}
 	if spec.IsBeacon {
 		cfg.BeaconInterval = spec.Interval * 1_000_000_000
@@ -91,7 +109,24 @@ func (c *Client) Generate(spec GenerateSpec) (string, error) {
 	defer cancel()
 	resp, err := c.rpc.Generate(ctx, &clientpb.GenerateReq{Name: spec.Name, Config: cfg})
 	if err != nil {
+		return GenResult{}, err
+	}
+	return GenResult{Name: resp.GetImplantName(), File: resp.GetFile()}, nil
+}
+
+func SaveBuild(dir string, file *commonpb.File) (string, error) {
+	if file == nil {
+		return "", fmt.Errorf("server returned no file")
+	}
+	if dir == "" {
+		dir = "."
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	return resp.GetImplantName(), nil
+	path := filepath.Join(dir, filepath.Base(file.GetName()))
+	if err := os.WriteFile(path, file.GetData(), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }

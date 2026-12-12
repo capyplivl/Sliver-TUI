@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -11,15 +13,20 @@ import (
 )
 
 type genForm struct {
-	field    int
-	osIdx    int
-	archIdx  int
-	fmtIdx   int
-	isBeacon bool
-	c2       string
-	interval string
-	jitter   string
-	name     string
+	field     int
+	osIdx     int
+	archIdx   int
+	fmtIdx    int
+	isBeacon  bool
+	c2        string
+	interval  string
+	jitter    string
+	reconnect string
+	obfuscate bool
+	evasion   bool
+	debug     bool
+	saveDir   string
+	name      string
 }
 
 var (
@@ -36,10 +43,32 @@ var (
 	}
 )
 
-const genFields = 8
+const (
+	gfOS = iota
+	gfArch
+	gfFormat
+	gfBeacon
+	gfC2
+	gfInterval
+	gfJitter
+	gfReconnect
+	gfObfuscate
+	gfEvasion
+	gfDebug
+	gfSaveDir
+	gfName
+	genFields
+)
 
 func newGenForm() genForm {
-	return genForm{c2: "mtls://89.203.249.156:8443", interval: "60", jitter: "30"}
+	return genForm{
+		c2:        "mtls://",
+		interval:  "60",
+		jitter:    "30",
+		reconnect: "60",
+		obfuscate: true,
+		saveDir:   filepath.Join(os.Getenv("HOME"), "implants"),
+	}
 }
 
 func (m Model) keyGenerate(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -49,10 +78,10 @@ func (m Model) keyGenerate(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeNormal
 		return m, nil
 	case "up", "shift+tab":
-		g.field = (g.field - 1 + genFields) % genFields
+		g.field = wrap(g.field-1, genFields)
 		return m, nil
 	case "down", "tab":
-		g.field = (g.field + 1) % genFields
+		g.field = wrap(g.field+1, genFields)
 		return m, nil
 	case "left":
 		g.cycle(-1)
@@ -62,16 +91,21 @@ func (m Model) keyGenerate(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		spec := client.GenerateSpec{
-			Name:     g.name,
-			OS:       genOS[g.osIdx],
-			Arch:     genArch[g.archIdx],
-			Format:   genFormat[g.fmtIdx].val,
-			IsBeacon: g.isBeacon,
-			C2URL:    g.c2,
+			Name:      g.name,
+			OS:        genOS[g.osIdx],
+			Arch:      genArch[g.archIdx],
+			Format:    genFormat[g.fmtIdx].val,
+			IsBeacon:  g.isBeacon,
+			C2URL:     g.c2,
+			Obfuscate: g.obfuscate,
+			Evasion:   g.evasion,
+			Debug:     g.debug,
+			SaveDir:   g.saveDir,
 		}
 		spec.Interval, _ = strconv.ParseInt(g.interval, 10, 64)
 		spec.Jitter, _ = strconv.ParseInt(g.jitter, 10, 64)
-		m.pushToast("building implant… (may take a minute)", "info")
+		spec.Reconnect, _ = strconv.ParseInt(g.reconnect, 10, 64)
+		m.pushToast("building implant, cross-compile may take a minute", "info")
 		return m, generateCmd(m.c, spec)
 	case "backspace":
 		g.edit(func(s string) string {
@@ -92,26 +126,36 @@ func (m Model) keyGenerate(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (g *genForm) cycle(d int) {
 	switch g.field {
-	case 0:
+	case gfOS:
 		g.osIdx = wrap(g.osIdx+d, len(genOS))
-	case 1:
+	case gfArch:
 		g.archIdx = wrap(g.archIdx+d, len(genArch))
-	case 2:
+	case gfFormat:
 		g.fmtIdx = wrap(g.fmtIdx+d, len(genFormat))
-	case 3:
+	case gfBeacon:
 		g.isBeacon = !g.isBeacon
+	case gfObfuscate:
+		g.obfuscate = !g.obfuscate
+	case gfEvasion:
+		g.evasion = !g.evasion
+	case gfDebug:
+		g.debug = !g.debug
 	}
 }
 
 func (g *genForm) edit(f func(string) string) {
 	switch g.field {
-	case 4:
+	case gfC2:
 		g.c2 = f(g.c2)
-	case 5:
+	case gfInterval:
 		g.interval = f(g.interval)
-	case 6:
+	case gfJitter:
 		g.jitter = f(g.jitter)
-	case 7:
+	case gfReconnect:
+		g.reconnect = f(g.reconnect)
+	case gfSaveDir:
+		g.saveDir = f(g.saveDir)
+	case gfName:
 		g.name = f(g.name)
 	}
 }
@@ -120,35 +164,55 @@ func wrap(i, n int) int {
 	return (i%n + n) % n
 }
 
+func onoff(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
 func (m Model) viewGenerate() string {
 	g := m.gen
 	var b strings.Builder
-	b.WriteString(styleTitle.Render(" Generate implant "))
+	b.WriteString(styleTitle.Render(" Implant builder "))
 	b.WriteString("\n\n")
 
 	row := func(idx int, label, val string) {
 		mark := "  "
-		lbl := styleFormLabel.Render(fmt.Sprintf("%-12s", label))
+		lbl := styleFormLabel.Render(fmt.Sprintf("%-11s", label))
 		v := styleFormValue.Render(val)
 		if g.field == idx {
-			mark = styleFormFocus.Render("▸ ")
+			mark = styleFormFocus.Render("> ")
 			v = styleFormFocus.Render(val)
 		}
 		fmt.Fprintf(&b, "%s%s %s\n", mark, lbl, v)
 	}
-	beacon := "no"
+	section := func(s string) { b.WriteString(styleDim.Render(s) + "\n") }
+
+	section("target")
+	row(gfOS, "OS", genOS[g.osIdx])
+	row(gfArch, "Arch", genArch[g.archIdx])
+	row(gfFormat, "Format", genFormat[g.fmtIdx].label)
+	section("c2")
+	row(gfBeacon, "Beacon", onoff(g.isBeacon))
+	row(gfC2, "C2 URL", g.c2)
 	if g.isBeacon {
-		beacon = "yes"
+		row(gfInterval, "Interval", g.interval+"s")
+		row(gfJitter, "Jitter", g.jitter+"s")
+	} else {
+		row(gfInterval, "Interval", styleDim.Render(g.interval+"s (beacon only)"))
+		row(gfJitter, "Jitter", styleDim.Render(g.jitter+"s (beacon only)"))
 	}
-	row(0, "OS", genOS[g.osIdx])
-	row(1, "Arch", genArch[g.archIdx])
-	row(2, "Format", genFormat[g.fmtIdx].label)
-	row(3, "Beacon", beacon)
-	row(4, "C2 URL", g.c2)
-	row(5, "Interval", g.interval+"s")
-	row(6, "Jitter", g.jitter+"s")
-	row(7, "Name", g.name+" (blank=auto)")
+	row(gfReconnect, "Reconnect", g.reconnect+"s")
+	section("options")
+	row(gfObfuscate, "Obfuscate", onoff(g.obfuscate))
+	row(gfEvasion, "Evasion", onoff(g.evasion))
+	row(gfDebug, "Debug", onoff(g.debug))
+	section("output")
+	row(gfSaveDir, "Save dir", g.saveDir)
+	row(gfName, "Name", g.name+" (blank = auto)")
+
 	b.WriteString("\n")
-	b.WriteString(styleHint.Render("↑/↓ field · ←/→ change · type to edit · enter build · esc cancel"))
+	b.WriteString(styleHint.Render("up/down field - left/right toggle - type to edit - enter build - esc cancel"))
 	return styleOverlay.Render(b.String())
 }

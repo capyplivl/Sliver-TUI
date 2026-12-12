@@ -28,6 +28,7 @@ type actionMsg struct {
 }
 type genResultMsg struct {
 	name string
+	path string
 	err  error
 }
 type execResultMsg struct {
@@ -126,8 +127,20 @@ func startListenerCmd(c *client.Client, proto, host string, port uint32) tea.Cmd
 
 func generateCmd(c *client.Client, spec client.GenerateSpec) tea.Cmd {
 	return func() tea.Msg {
-		name, err := c.Generate(spec)
-		return genResultMsg{name: name, err: err}
+		res, err := c.Generate(spec)
+		if err != nil {
+			return genResultMsg{err: err}
+		}
+		msg := genResultMsg{name: res.Name}
+		if spec.SaveDir != "" {
+			path, serr := client.SaveBuild(spec.SaveDir, res.File)
+			if serr != nil {
+				msg.err = serr
+			} else {
+				msg.path = path
+			}
+		}
+		return msg
 	}
 }
 

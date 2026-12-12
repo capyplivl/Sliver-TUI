@@ -42,7 +42,7 @@ func TestRenderFrames(t *testing.T) {
 	}
 	mm.mode = modeGenerate
 	mm.gen = newGenForm()
-	if !strings.Contains(mm.View(), "Generate implant") {
+	if !strings.Contains(mm.View(), "Implant builder") {
 		t.Error("generate form missing")
 	}
 }

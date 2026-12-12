@@ -179,6 +179,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case genResultMsg:
 		if msg.err != nil {
 			m.pushToast("generate: "+msg.err.Error(), "err")
+		} else if msg.path != "" {
+			m.pushToast("built "+msg.name+" → "+msg.path, "good")
 		} else {
 			m.pushToast("built implant "+msg.name, "good")
 		}
