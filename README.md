@@ -1,71 +1,42 @@
 # sliver-tui
 
-A fast, full-screen terminal UI for operating a [Sliver](https://github.com/BishopFox/sliver)
-C2 server over its mTLS gRPC operator API. Built because the stock multiplayer
-console is line-oriented; this gives you a live dashboard of sessions, beacons,
-jobs and builds with vim-style navigation.
+Terminal UI for [Sliver](https://github.com/BishopFox/sliver) C2 (v1.7.9).
 
-Targets Sliver **v1.7.9**.
-
-## Features
-
-- **Tabs** (`1`–`7` / `tab`): Sessions, Beacons, Jobs, Implants, Loot, Operators, Events
-- **Live events** streamed from the server as toasts and into an event log
-- **Auto-refresh** every 5s plus on every server event
-- **Sessions**: info panel, run a command (`x`), remote `ls` (`l`)
-- **Beacons**: task history with state
-- **Jobs**: start `mtls` / `https` / `dns` / `wg` listeners (`n`), kill (`K`)
-- **Implants**: build list and a generate form (`n`)
-- **Command palette** (`:`) and per-table filter (`/`)
-- **Help overlay** (`?`)
-
-## Build
+## Build & run
 
 ```sh
 go build -o sliver-tui .
+./sliver-tui -config /path/operator.cfg
 ```
 
-## Run
+Without `-config` it loads the first `*.cfg` in `~/.sliver-client/configs`. Full-screen TUI; needs a real terminal and reachability to the operator gRPC endpoint.
 
-By default it loads the first `*.cfg` in `~/.sliver-client/configs`:
+## Features
 
-```sh
-./sliver-tui
-```
+Seven tabs: **Sessions · Beacons · Jobs · Implants · Loot · Operators · Events**
 
-Or point it at an operator config explicitly:
-
-```sh
-./sliver-tui -config /path/to/operator.cfg
-```
-
-The config is a standard Sliver operator profile (from
-`sliver-server operator --name <op> --lhost <host> --save <file>`), containing
-the mTLS certificate material and auth token.
+- Sessions: info, run a command, remote `ls`
+- Beacons: task history
+- Jobs: start a listener (mtls/https/dns/wg), kill
+- Implants: build list + builder (OS/arch/format, beacon, obfuscate/evasion/debug, C2, save to disk)
+- Loot / Operators: listing
+- Events: live server event log + toasts, auto-refresh every 5s
 
 ## Keys
 
 | Key | Action |
-|-----|--------|
+|---|---|
 | `1`–`7`, `tab`, `h`/`l` | switch tab |
-| `↑`/`↓`, `j`/`k` | move selection |
-| `enter` | open session detail / beacon tasks |
-| `x` | execute command (session detail) |
-| `l` | remote `ls` (session detail) |
-| `i` | session info (session detail) |
-| `n` | new: generate implant / start listener |
-| `K` | kill selected job |
-| `r` | refresh now |
-| `/` | filter current table |
+| `j`/`k`, arrows | move |
+| `enter` | session detail / beacon tasks |
+| `x` | run a command (session detail) |
+| `l` | remote ls (session detail) |
+| `i` | session info |
+| `n` | new: build implant / start listener |
+| `K` | kill job |
+| `r` | refresh |
+| `/` | filter table |
 | `:` | command palette |
 | `?` | help |
-| `esc` | back / cancel |
+| `esc` | back |
 | `q`, `ctrl+c` | quit |
-
-## Layout
-
-- `internal/client` — gRPC/mTLS wrapper over the Sliver operator API
-- `internal/tui` — Bubble Tea model, views and forms
-- `main.go` — config discovery and startup
-
-See [DESIGN.md](DESIGN.md) for architecture notes.
