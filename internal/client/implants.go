@@ -99,6 +99,7 @@ func (c *Client) Generate(spec GenerateSpec) (GenResult, error) {
 		Evasion:          spec.Evasion,
 		Debug:            spec.Debug,
 		TemplateName:     "sliver",
+		HTTPC2ConfigName: "default",
 		C2:               []*clientpb.ImplantC2{{Priority: 0, URL: spec.C2URL}},
 	}
 	switch spec.Format {
