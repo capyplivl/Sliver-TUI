@@ -138,6 +138,9 @@ func (m Model) onNew() (tea.Model, tea.Cmd) {
 	case tabImplants:
 		m.mode = modeGenerate
 		m.gen = newGenForm()
+		if c2 := m.defaultC2(); c2 != "" {
+			m.gen.c2 = c2
+		}
 		return m, nil
 	case tabJobs:
 		m.mode = modeListener

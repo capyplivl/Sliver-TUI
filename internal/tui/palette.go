@@ -21,7 +21,15 @@ func allCommands() []paletteItem {
 		{"loot", "go to loot", func(m *Model) tea.Cmd { m.tab = tabLoot; m.rebuildTable(); return nil }},
 		{"operators", "go to operators", func(m *Model) tea.Cmd { m.tab = tabOperators; m.rebuildTable(); return nil }},
 		{"events", "go to event log", func(m *Model) tea.Cmd { m.tab = tabEvents; m.rebuildTable(); return nil }},
-		{"generate", "build a new implant", func(m *Model) tea.Cmd { m.tab = tabImplants; m.mode = modeGenerate; m.gen = newGenForm(); return nil }},
+		{"generate", "build a new implant", func(m *Model) tea.Cmd {
+			m.tab = tabImplants
+			m.mode = modeGenerate
+			m.gen = newGenForm()
+			if c2 := m.defaultC2(); c2 != "" {
+				m.gen.c2 = c2
+			}
+			return nil
+		}},
 		{"listener", "start a listener", func(m *Model) tea.Cmd {
 			m.tab = tabJobs
 			m.mode = modeListener

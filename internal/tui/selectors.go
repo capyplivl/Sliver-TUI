@@ -46,6 +46,22 @@ func (m Model) selectedJob() *clientpb.Job {
 	return nil
 }
 
+func (m Model) defaultC2() string {
+	counts := map[string]int{}
+	for _, b := range m.data.builds {
+		if b.C2 != "" {
+			counts[b.C2]++
+		}
+	}
+	best, bestN := "", 0
+	for url, n := range counts {
+		if n > bestN {
+			best, bestN = url, n
+		}
+	}
+	return best
+}
+
 func sessionInfo(s *clientpb.Session) string {
 	var b strings.Builder
 	add := func(k, v string) {

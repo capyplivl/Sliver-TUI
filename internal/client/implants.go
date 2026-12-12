@@ -38,6 +38,7 @@ type Build struct {
 	Format   string
 	IsBeacon bool
 	MD5      string
+	C2       string
 }
 
 func (c *Client) Builds() ([]Build, error) {
@@ -58,6 +59,9 @@ func (c *Client) Builds() ([]Build, error) {
 		}
 		if builds := cfg.GetImplantBuilds(); len(builds) > 0 {
 			b.MD5 = builds[0].GetMD5()
+		}
+		if c2 := cfg.GetC2(); len(c2) > 0 {
+			b.C2 = c2[0].GetURL()
 		}
 		out = append(out, b)
 	}
@@ -94,7 +98,16 @@ func (c *Client) Generate(spec GenerateSpec) (GenResult, error) {
 		ObfuscateSymbols: spec.Obfuscate,
 		Evasion:          spec.Evasion,
 		Debug:            spec.Debug,
+		TemplateName:     "sliver",
 		C2:               []*clientpb.ImplantC2{{Priority: 0, URL: spec.C2URL}},
+	}
+	switch spec.Format {
+	case clientpb.OutputFormat_SHARED_LIB:
+		cfg.IsSharedLib = true
+	case clientpb.OutputFormat_SERVICE:
+		cfg.IsService = true
+	case clientpb.OutputFormat_SHELLCODE:
+		cfg.IsShellcode = true
 	}
 	if spec.Reconnect > 0 {
 		cfg.ReconnectInterval = spec.Reconnect * 1_000_000_000
