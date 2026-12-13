@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
@@ -31,18 +32,24 @@ type genResultMsg struct {
 	path string
 	err  error
 }
-type execResultMsg struct {
-	out string
-	err error
-}
-type lsResultMsg struct {
-	path  string
-	files *lsView
-	err   error
+// opResultMsg is the unified result of any post-exploitation op against a
+// target. For a session it carries rendered output; for a beacon it carries
+// the queued task id (async).
+type opResultMsg struct {
+	label   string
+	out     string
+	cwd     string
+	async   bool
+	taskID  string
+	err     error
 }
 type beaconTasksMsg struct {
 	tasks []*clientpb.BeaconTask
 	err   error
+}
+type taskContentMsg struct {
+	body string
+	err  error
 }
 
 func refreshCmd(c *client.Client) tea.Cmd {
@@ -144,27 +151,116 @@ func generateCmd(c *client.Client, spec client.GenerateSpec) tea.Cmd {
 	}
 }
 
-func execCmd(c *client.Client, sessionID, path string, args []string) tea.Cmd {
+func execCmd(c *client.Client, t client.Target, path string, args []string) tea.Cmd {
 	return func() tea.Msg {
-		res, err := c.Execute(sessionID, path, args)
+		res, err := c.Execute(t, path, args)
 		if err != nil {
-			return execResultMsg{err: err}
+			return opResultMsg{label: "exec", err: err}
+		}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "exec", async: true, taskID: resp.GetTaskID()}
 		}
 		out := string(res.GetStdout())
 		if len(res.GetStderr()) > 0 {
 			out += "\n[stderr]\n" + string(res.GetStderr())
 		}
-		return execResultMsg{out: out}
+		if out == "" {
+			out = styleDim.Render(fmt.Sprintf("(no output, exit status %d)", res.GetStatus()))
+		}
+		return opResultMsg{label: "exec", out: out}
 	}
 }
 
-func lsCmd(c *client.Client, sessionID, path string) tea.Cmd {
+func lsCmd(c *client.Client, t client.Target, path string) tea.Cmd {
 	return func() tea.Msg {
-		res, err := c.Ls(sessionID, path)
+		res, err := c.Ls(t, path)
 		if err != nil {
-			return lsResultMsg{err: err}
+			return opResultMsg{label: "ls", err: err}
 		}
-		return lsResultMsg{path: res.GetPath(), files: newLsView(res)}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "ls", async: true, taskID: resp.GetTaskID()}
+		}
+		return opResultMsg{label: "ls", cwd: res.GetPath(), out: newLsView(res).render()}
+	}
+}
+
+func psCmd(c *client.Client, t client.Target) tea.Cmd {
+	return func() tea.Msg {
+		res, err := c.Ps(t)
+		if err != nil {
+			return opResultMsg{label: "ps", err: err}
+		}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "ps", async: true, taskID: resp.GetTaskID()}
+		}
+		return opResultMsg{label: "ps", out: renderPs(res)}
+	}
+}
+
+func pwdCmd(c *client.Client, t client.Target) tea.Cmd {
+	return func() tea.Msg {
+		res, err := c.Pwd(t)
+		if err != nil {
+			return opResultMsg{label: "pwd", err: err}
+		}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "pwd", async: true, taskID: resp.GetTaskID()}
+		}
+		return opResultMsg{label: "pwd", cwd: res.GetPath(), out: styleFormLabel.Render(res.GetPath())}
+	}
+}
+
+func ifconfigCmd(c *client.Client, t client.Target) tea.Cmd {
+	return func() tea.Msg {
+		res, err := c.Ifconfig(t)
+		if err != nil {
+			return opResultMsg{label: "ifconfig", err: err}
+		}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "ifconfig", async: true, taskID: resp.GetTaskID()}
+		}
+		return opResultMsg{label: "ifconfig", out: renderIfconfig(res)}
+	}
+}
+
+func netstatCmd(c *client.Client, t client.Target) tea.Cmd {
+	return func() tea.Msg {
+		res, err := c.Netstat(t)
+		if err != nil {
+			return opResultMsg{label: "netstat", err: err}
+		}
+		if resp := res.GetResponse(); resp.GetAsync() {
+			return opResultMsg{label: "netstat", async: true, taskID: resp.GetTaskID()}
+		}
+		return opResultMsg{label: "netstat", out: renderNetstat(res)}
+	}
+}
+
+func killSessionCmd(c *client.Client, id string) tea.Cmd {
+	return func() tea.Msg {
+		if err := c.KillSession(id, true); err != nil {
+			return actionMsg{text: "kill session", err: err}
+		}
+		return actionMsg{text: "session killed"}
+	}
+}
+
+func rmBeaconCmd(c *client.Client, id string) tea.Cmd {
+	return func() tea.Msg {
+		if err := c.RmBeacon(id); err != nil {
+			return actionMsg{text: "remove beacon", err: err}
+		}
+		return actionMsg{text: "beacon removed"}
+	}
+}
+
+func taskContentCmd(c *client.Client, taskID string) tea.Cmd {
+	return func() tea.Msg {
+		task, err := c.BeaconTaskContent(taskID)
+		if err != nil {
+			return taskContentMsg{err: err}
+		}
+		return taskContentMsg{body: renderTaskContent(task)}
 	}
 }
 

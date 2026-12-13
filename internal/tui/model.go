@@ -22,6 +22,7 @@ const (
 	modeListener
 	modeSessionDetail
 	modeBeaconTasks
+	modeBeaconTaskDetail
 	modeExec
 	modeFilter
 )
@@ -72,12 +73,16 @@ type Model struct {
 	listener    listenerForm
 	detailSess  *clientpb.Session
 	detailBeacn *clientpb.Beacon
+	target      client.Target
 
-	exec     textinput.Model
-	execView viewport.Model
-	execCWD  string
+	exec      textinput.Model
+	execView  viewport.Model
+	execCWD   string
+	execShell bool
 
 	beaconTasks []*clientpb.BeaconTask
+	taskSel     int
+	taskDetail  string
 }
 
 func New(c *client.Client) Model {
@@ -187,21 +192,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mode = modeNormal
 		return m, refreshCmd(m.c)
 
-	case execResultMsg:
+	case opResultMsg:
 		if msg.err != nil {
-			m.execView.SetContent(styleErr.Render(msg.err.Error()))
-		} else {
-			m.execView.SetContent(msg.out)
+			if m.target.IsBeacon {
+				m.pushToast(msg.label+": "+msg.err.Error(), "err")
+			} else {
+				m.execView.SetContent(styleErr.Render(msg.err.Error()))
+			}
+			return m, nil
 		}
-		return m, nil
-
-	case lsResultMsg:
-		if msg.err != nil {
-			m.execView.SetContent(styleErr.Render(msg.err.Error()))
-		} else {
-			m.execCWD = msg.path
-			m.execView.SetContent(msg.files.render())
+		if msg.async {
+			m.pushToast(msg.label+" queued → task "+shortID(msg.taskID), "good")
+			if m.detailBeacn != nil {
+				return m, beaconTasksCmd(m.c, m.detailBeacn.ID)
+			}
+			return m, nil
 		}
+		if msg.cwd != "" {
+			m.execCWD = msg.cwd
+		}
+		m.execView.SetContent(msg.out)
 		return m, nil
 
 	case beaconTasksMsg:
@@ -209,7 +219,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pushToast("tasks: "+msg.err.Error(), "err")
 		} else {
 			m.beaconTasks = msg.tasks
+			if m.taskSel >= len(m.beaconTasks) {
+				m.taskSel = max(0, len(m.beaconTasks)-1)
+			}
 		}
+		return m, nil
+
+	case taskContentMsg:
+		if msg.err != nil {
+			m.pushToast("task content: "+msg.err.Error(), "err")
+			return m, nil
+		}
+		m.taskDetail = msg.body
+		m.execView.SetContent(msg.body)
+		m.mode = modeBeaconTaskDetail
 		return m, nil
 
 	case tea.KeyMsg:

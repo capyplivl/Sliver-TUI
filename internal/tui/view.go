@@ -28,6 +28,8 @@ func (m Model) View() string {
 		body = m.viewExec()
 	case modeBeaconTasks:
 		body = m.viewBeaconTasks()
+	case modeBeaconTaskDetail:
+		body = m.viewBeaconTaskDetail()
 	default:
 		body = m.table.View()
 	}
@@ -110,16 +112,33 @@ func (m Model) viewSessionDetail() string {
 		title = sessLabel(m.detailSess)
 	}
 	head := styleTitle.Render(" " + title + " ")
-	return head + "\n\n" + m.execView.View()
+	hint := styleHint.Render("x:exec s:shell l:ls p:ps w:pwd f:ifconfig t:netstat i:info K:kill esc:back")
+	return head + "\n" + hint + "\n\n" + m.execView.View()
 }
 
 func (m Model) viewExec() string {
-	title := "exec"
+	title := "target"
 	if m.detailSess != nil {
 		title = sessLabel(m.detailSess)
+	} else if m.detailBeacn != nil {
+		title = fmt.Sprintf("%s@%s", m.detailBeacn.Username, m.detailBeacn.Hostname)
 	}
-	head := styleTitle.Render(" exec @ " + title + " ")
+	kind := "exec"
+	if m.execShell {
+		kind = "shell"
+	}
+	queued := ""
+	if m.target.IsBeacon {
+		queued = styleHint.Render("  (queued async)")
+	}
+	head := styleTitle.Render(" "+kind+" @ "+title+" ") + queued
 	return head + "\n" + m.exec.View() + "\n\n" + m.execView.View()
+}
+
+func (m Model) viewBeaconTaskDetail() string {
+	head := styleTitle.Render(" task output ")
+	hint := styleHint.Render("esc/q: back to tasks")
+	return head + "\n" + hint + "\n\n" + m.execView.View()
 }
 
 func (m Model) viewHelp() string {
@@ -129,11 +148,12 @@ func (m Model) viewHelp() string {
 		kv("1–7 / tab / h l", "switch tab"),
 		kv("↑ ↓ / j k", "move selection"),
 		kv("enter", "open session detail / beacon tasks"),
-		kv("x", "execute a command (in session detail)"),
-		kv("l", "list files / ls (in session detail)"),
+		kv("x / s", "execute command / shell (session or beacon)"),
+		kv("l p w f t", "ls / ps / pwd / ifconfig / netstat"),
 		kv("i", "show session info (in session detail)"),
+		kv("enter (beacon)", "open selected task output"),
 		kv("n", "new (generate implant / start listener)"),
-		kv("K", "kill selected job"),
+		kv("K", "kill session/job, remove beacon"),
 		kv("r", "refresh now (auto every 5s)"),
 		kv("/", "filter current table"),
 		kv(":", "command palette"),

@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/capy/sliver-tui/internal/client"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -22,8 +23,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keyListener(msg)
 	case modeExec:
 		return m.keyExec(msg)
-	case modeSessionDetail, modeBeaconTasks:
+	case modeSessionDetail:
 		return m.keyDetail(msg)
+	case modeBeaconTasks:
+		return m.keyBeaconTasks(msg)
+	case modeBeaconTaskDetail:
+		return m.keyBeaconTaskDetail(msg)
 	}
 	return m.keyNormal(msg)
 }
@@ -104,6 +109,8 @@ func (m Model) onEnter() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.detailSess = s
+		m.detailBeacn = nil
+		m.target = client.Target{ID: s.ID, IsBeacon: false}
 		m.mode = modeSessionDetail
 		m.execCWD = "."
 		m.execView.SetContent(sessionInfo(s))
@@ -114,8 +121,11 @@ func (m Model) onEnter() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.detailBeacn = b
+		m.detailSess = nil
+		m.target = client.Target{ID: b.ID, IsBeacon: true}
 		m.mode = modeBeaconTasks
 		m.beaconTasks = nil
+		m.taskSel = 0
 		return m, beaconTasksCmd(m.c, b.ID)
 	}
 	return m, nil
@@ -154,18 +164,41 @@ func (m Model) keyExec(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.exec.Blur()
-		m.mode = modeSessionDetail
+		if m.target.IsBeacon {
+			m.mode = modeBeaconTasks
+		} else {
+			m.mode = modeSessionDetail
+		}
 		return m, nil
 	case "enter":
 		line := strings.TrimSpace(m.exec.Value())
 		m.exec.SetValue("")
-		if line == "" || m.detailSess == nil {
+		if line == "" || m.target.ID == "" {
 			return m, nil
 		}
+		// Shell mode wraps the line in the target-OS shell so pipes, globs and
+		// redirects work; plain exec treats the first field as the binary.
+		if m.execShell {
+			osName := m.targetOS()
+			path, args := client.ShellArgv(osName, line)
+			return m, execCmd(m.c, m.target, path, args)
+		}
 		fields := strings.Fields(line)
-		return m, execCmd(m.c, m.detailSess.ID, fields[0], fields[1:])
+		return m, execCmd(m.c, m.target, fields[0], fields[1:])
 	}
 	var cmd tea.Cmd
 	m.exec, cmd = m.exec.Update(msg)
 	return m, cmd
+}
+
+// targetOS resolves the OS string of the current detail target for shell
+// wrapping; defaults to a POSIX shell when unknown.
+func (m Model) targetOS() string {
+	if m.detailSess != nil {
+		return m.detailSess.OS
+	}
+	if m.detailBeacn != nil {
+		return m.detailBeacn.OS
+	}
+	return "linux"
 }
